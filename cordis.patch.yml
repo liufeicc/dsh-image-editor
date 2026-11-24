@@ -1,0 +1,7 @@
+# 图片编辑 —— 纯客户端插件。
+#
+# Host 半边只插入一个空壳，把客户端包登记进 profile。画布、图片解码、
+# 剪贴板读写与 PNG 编码全部在浏览器里完成，不经过 Host，也不上传任何文件。
+- insert:
+    - id: image-editor
+      name: '@local/dsh-image-editor'

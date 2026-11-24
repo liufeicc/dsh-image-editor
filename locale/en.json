@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Image Editor",
+    "description": "Open a canvas from the left sidebar: draw with a colored brush, or open/paste a screenshot and annotate it, then copy the result or save it as PNG."
+  }
+}
