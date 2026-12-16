@@ -62,12 +62,12 @@ window.__ModuleLoader__.load({
     const chunks = loadChunks(require);
 
     /**
-     * 极小的布尔快照 store：记录浮动编辑器是开还是关。
+     * 极小的快照 store：记录一个值（浮动编辑器开关，或当前查看的图片）。
      *
      * 用 store 而不是普通变量，是因为「多工作区平铺」的按钮与浮窗渲染方
      * 可能在任何时刻读取；store 同时给 React（useSyncExternalStore）和服务
      * 调用方一个统一的订阅面。
-     * @param {boolean} initial - 初始状态。
+     * @param {*} initial - 初始状态。
      * @returns {{getSnapshot: Function, subscribe: Function, set: Function}} store。
      */
     function createFlagStore(initial) {
@@ -102,6 +102,8 @@ window.__ModuleLoader__.load({
        * 服务方法保持极薄：open/close/toggle 只改布尔值，绘制逻辑仍在面板里。
        */
       const floatingStore = createFlagStore(false);
+      /** 当前只读预览的图片：`{ url, alt }` 或 null。不覆盖编辑器正在画的底图。 */
+      const previewStore = createFlagStore(null);
       ctx.provide('imageEditor', {
         open() {
           floatingStore.set(true);
@@ -115,6 +117,26 @@ window.__ModuleLoader__.load({
         },
         isOpen() {
           return floatingStore.getSnapshot();
+        },
+        /**
+         * 打开只读图片预览。
+         *
+         * 这是给「多工作区平铺」里的会话文件卡片兜底的：那些面板下平台右侧栏
+         * 没有挂载会话 surface，点击图片文件会失败。这里不碰编辑器的文档，免得
+         * 用户正在标注的内容被悄悄清掉。
+         *
+         * @param {string} url - 同源、带认证的文件地址。
+         * @param {string} [alt] - 文件名或替代文本。
+         * @returns {boolean} 是否已受理。
+         */
+        previewImage(url, alt) {
+          if (typeof url !== 'string' || url === '') return false;
+          previewStore.set({ url, alt: typeof alt === 'string' ? alt : '' });
+          return true;
+        },
+        /** 关闭只读图片预览。 */
+        closePreview() {
+          previewStore.set(null);
         },
         subscribe: floatingStore.subscribe,
       });
@@ -197,6 +219,22 @@ window.__ModuleLoader__.load({
         locale: NS,
         inject: () => ({ store: floatingStore }),
       }, floating.FloatingEditor)), 'image-editor: floating window');
+
+      /*
+       * 只读图片预览浮层。和编辑浮窗共用同一个 shell.overlay 通道，但使用单独的
+       * store，所以打开预览不会覆盖正在编辑的底图或笔迹。
+       *
+       * 预览样式在 client.styles.js、文案在 client.dicts.js；改完子块后要确保入口
+       * 文件也被刷新（或 touch），否则浏览器会继续使用旧 chunk。
+       */
+      ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+        name: 'shell.overlay',
+        id: 'image-editor.preview',
+        order: 41,
+        label: () => t('preview.title'),
+        locale: NS,
+        inject: () => ({ store: previewStore }),
+      }, floating.ImagePreview)), 'image-editor: image preview');
     }
 
     return {

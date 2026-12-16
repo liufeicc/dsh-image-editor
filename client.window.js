@@ -268,7 +268,54 @@ window.__ModuleLoader__.load({
         return h(FloatingWindow, { t, onClose: () => store.set(false) });
       }
 
-      return { FloatingEditor, FloatingWindow };
+      /**
+       * 只读图片预览：在会话文件卡片点击图片时兜底。
+       *
+       * 走 `shell.overlay` 的固定层，Esc、点遮罩或右上角关闭都能退出；预览使用
+       * 单独的 store，不会触碰编辑器的底图与笔迹。
+       *
+       * @param {{store: object, t: Function}} props - 预览 store 与翻译函数。
+       * @returns {object|null} 预览浮层，或没有预览时的 null。
+       */
+      function ImagePreview({ store, t }) {
+        const preview = useSyncExternalStore(store.subscribe, store.getSnapshot);
+        useEffect(() => {
+          if (preview === null) return undefined;
+          const onKeyDown = (event) => {
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            store.set(null);
+          };
+          window.addEventListener('keydown', onKeyDown, true);
+          return () => window.removeEventListener('keydown', onKeyDown, true);
+        }, [preview, store]);
+        if (preview === null) return null;
+        return h('div', {
+          className: css.previewMask,
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-label': t('preview.title'),
+          onPointerDown: (event) => {
+            if (event.target === event.currentTarget) store.set(null);
+          },
+        },
+          h('img', {
+            className: css.previewImage,
+            src: preview.url,
+            alt: preview.alt || t('preview.title'),
+            title: preview.alt || t('preview.title'),
+          }),
+          h('button', {
+            type: 'button',
+            className: css.previewClose,
+            title: t('float.close'),
+            'aria-label': t('float.close'),
+            onClick: () => store.set(null),
+          }, h(CloseGlyph, { size: 16 })),
+          preview.alt === '' ? null : h('div', { className: css.previewCaption }, preview.alt));
+      }
+
+      return { FloatingEditor, FloatingWindow, ImagePreview };
     }
 
     return { createWindow };

@@ -51,6 +51,8 @@ window.__ModuleLoader__.load({
       'float.restore': '还原',
       'float.close': '关闭',
       'float.resize': '拖动调整窗口大小',
+
+      'preview.title': '图片预览',
     };
 
     const en = {
@@ -95,6 +97,8 @@ window.__ModuleLoader__.load({
       'float.restore': 'Restore',
       'float.close': 'Close',
       'float.resize': 'Drag to resize',
+
+      'preview.title': 'Image preview',
     };
 
     return { zh, en };
