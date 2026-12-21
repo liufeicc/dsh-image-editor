@@ -81,7 +81,7 @@ window.__ModuleLoader__.load({
       /** 只改工具，不碰文档与历史。 */
       function setTool(tool) {
         if (tool === state.tool) return;
-        publish({ tool: tool === 'eraser' ? 'eraser' : 'pen' });
+        publish({ tool: tool === 'eraser' || tool === 'rect' ? tool : 'pen' });
       }
 
       /** 改画笔颜色；非法颜色忽略。 */

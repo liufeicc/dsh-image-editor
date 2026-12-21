@@ -15,6 +15,8 @@ window.__ModuleLoader__.load({
 
       'tool.pen': '画笔',
       'tool.eraser': '橡皮',
+      'tool.rect': '矩形',
+      'tool.group': '绘图工具',
       'tool.color': '颜色',
       'tool.width': '粗细',
       'tool.customColor': '自定义颜色',
@@ -34,6 +36,7 @@ window.__ModuleLoader__.load({
 
       'status.copied': '已复制到剪贴板。回到对话里按 Ctrl+V 就能发送。',
       'status.copyFailed': '复制失败：{reason}。可以改用「保存」下载 PNG。',
+      'status.copyFocusLost': '复制失败：窗口没有获得焦点。请点一下编辑器窗口后再试一次。',
       'status.clipboardUnsupported': '当前浏览器不支持写入图片剪贴板，请改用「保存」。',
       'status.pasted': '已粘贴剪贴板里的图片。',
       'status.pasteEmpty': '剪贴板里没有图片。先截图或复制一张图，再按 Ctrl+V。',
@@ -61,6 +64,8 @@ window.__ModuleLoader__.load({
 
       'tool.pen': 'Brush',
       'tool.eraser': 'Eraser',
+      'tool.rect': 'Rectangle',
+      'tool.group': 'Drawing tools',
       'tool.color': 'Color',
       'tool.width': 'Size',
       'tool.customColor': 'Custom color',
@@ -80,6 +85,7 @@ window.__ModuleLoader__.load({
 
       'status.copied': 'Copied. Press Ctrl+V in the conversation to send it.',
       'status.copyFailed': 'Copy failed: {reason}. Try Save to download a PNG instead.',
+      'status.copyFocusLost': 'Copy failed: the window is not focused. Click the editor window and try again.',
       'status.clipboardUnsupported': 'This browser cannot write images to the clipboard. Use Save instead.',
       'status.pasted': 'Pasted the image from the clipboard.',
       'status.pasteEmpty': 'No image in the clipboard. Copy a screenshot first, then press Ctrl+V.',

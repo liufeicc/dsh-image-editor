@@ -186,6 +186,22 @@ window.__ModuleLoader__.load({
       ]);
     }
 
+    /** 矩形：空心方框。 */
+    function RectIcon({ size = 16 }) {
+      return svg(size, [
+        h('rect', {
+          key: 'frame',
+          x: 4,
+          y: 5.5,
+          width: 16,
+          height: 13,
+          rx: 1.5,
+          stroke: 'currentColor',
+          strokeWidth: 1.6,
+        }),
+      ]);
+    }
+
     /** 撤销：向左的回箭头。 */
     function UndoIcon({ size = 16 }) {
       return svg(size, [
@@ -275,6 +291,7 @@ window.__ModuleLoader__.load({
       SaveIcon,
       BrushIcon,
       EraserIcon,
+      RectIcon,
       UndoIcon,
       RedoIcon,
       TrashIcon,

@@ -53,6 +53,7 @@ window.__ModuleLoader__.load({
         SaveIcon,
         BrushIcon,
         EraserIcon,
+        RectIcon,
         UndoIcon,
         RedoIcon,
         TrashIcon,
@@ -215,15 +216,20 @@ window.__ModuleLoader__.load({
           } catch {
             /* 指针捕获失败不影响绘制；松开时仍会收到 pointerup */
           }
+          const point = pointOf(event);
           const stroke = {
             tool,
             color,
             width,
-            points: [pointOf(event)],
+            /*
+             * 矩形用「起点 + 当前终点」两个点；按下时两点相同，等移动时更新终点。
+             * 画笔/橡皮仍从单点开始（单击也能留下一个圆点）。
+             */
+            points: tool === 'rect' ? [point, point] : [point],
           };
           liveStrokeRef.current = stroke;
           const ctx = canvas.getContext('2d');
-          model.drawStroke(ctx, stroke);
+          if (tool !== 'rect') model.drawStroke(ctx, stroke);
         }, [tool, color, width, pointOf]);
 
         /**
@@ -239,6 +245,22 @@ window.__ModuleLoader__.load({
           const canvas = drawCanvasRef.current;
           if (canvas === null) return;
           const point = pointOf(event);
+          if (stroke.tool === 'rect') {
+            /*
+             * 矩形要实时预览：每次移动都把笔迹层整层重画 —— 已提交的笔迹 + 当前矩形。
+             * 矩形只有两个端点，整层重绘比增量路径简单，也不会留下上一帧的残影。
+             * 终点夹在画布范围内，拖出画布时矩形不会跑到图外。
+             */
+            const current = store.getSnapshot().doc;
+            stroke.points[1] = {
+              x: Math.min(Math.max(point.x, 0), current.width),
+              y: Math.min(Math.max(point.y, 0), current.height),
+            };
+            const ctx = canvas.getContext('2d');
+            model.redrawStrokes(ctx, current.width, current.height, current.strokes);
+            model.drawStroke(ctx, stroke);
+            return;
+          }
           const previous = stroke.points[stroke.points.length - 1];
           // 过滤 0.7 像素以内的抖动点，减少数据量与无意义的重复绘制。
           if (Math.hypot(point.x - previous.x, point.y - previous.y) < 0.7) return;
@@ -273,6 +295,23 @@ window.__ModuleLoader__.load({
               canvas.releasePointerCapture(event.pointerId);
             } catch {
               /* 指针可能已经释放；忽略 */
+            }
+          }
+          /*
+           * 矩形几乎没拖开（只是点了一下）：不入历史，并把预览清掉。
+           * 画笔/橡皮的单击是一个圆点，保留原来的提交行为。
+           */
+          if (stroke.tool === 'rect') {
+            const start = stroke.points[0];
+            const end = stroke.points[1];
+            const tiny = start === undefined || end === undefined
+              || Math.abs(end.x - start.x) < 0.5 || Math.abs(end.y - start.y) < 0.5;
+            if (tiny) {
+              if (canvas !== null) {
+                const current = store.getSnapshot().doc;
+                model.redrawStrokes(canvas.getContext('2d'), current.width, current.height, current.strokes);
+              }
+              return;
             }
           }
           store.commitStroke(stroke);
@@ -393,16 +432,23 @@ window.__ModuleLoader__.load({
           if (busy) return;
           setBusy(true);
           try {
-            const blob = await exportPng();
-            await model.copyBlobToClipboard(blob);
+            /*
+             * 先不 await 导出：把 Promise 直接交给复制函数。
+             * 浏览器路径里 ClipboardItem 接受 Promise<Blob>，于是 navigator.clipboard.write
+             * 在点击手势内**同步**发起，不会等 canvas.toBlob 编码完才写；
+             * 桌面壳路径（window.dshDesktopClipboard）在模型内部自己 await。
+             */
+            const exported = exportPng();
+            await model.copyBlobToClipboard(exported);
             store.setStatus('success', t('status.copied'));
           } catch (reason) {
+            const message = reason instanceof Error ? reason.message : String(reason);
             if (reason?.code === 'unsupported') {
               store.setStatus('error', t('status.clipboardUnsupported'));
+            } else if (/Document is not focused/i.test(message)) {
+              store.setStatus('error', t('status.copyFocusLost'));
             } else {
-              store.setStatus('error', t('status.copyFailed', {
-                reason: reason instanceof Error ? reason.message : String(reason),
-              }));
+              store.setStatus('error', t('status.copyFailed', { reason: message }));
             }
           } finally {
             setBusy(false);
@@ -525,7 +571,7 @@ window.__ModuleLoader__.load({
           /* ===== 工具栏 ===== */
           h('div', { className: classes.toolbar },
             h('div', { className: classes.group },
-              h('div', { className: classes.segmented, role: 'group', 'aria-label': t('tool.pen') },
+              h('div', { className: classes.segmented, role: 'group', 'aria-label': t('tool.group') },
                 h('button', {
                   type: 'button',
                   className: cx(classes.segment, tool === 'pen' ? classes.segmentSelected : ''),
@@ -539,7 +585,14 @@ window.__ModuleLoader__.load({
                   onClick: () => store.setTool('eraser'),
                   'aria-pressed': tool === 'eraser',
                   title: t('tool.eraser'),
-                }, h(EraserIcon, { size: 15 }), t('tool.eraser')))),
+                }, h(EraserIcon, { size: 15 }), t('tool.eraser')),
+                h('button', {
+                  type: 'button',
+                  className: cx(classes.segment, tool === 'rect' ? classes.segmentSelected : ''),
+                  onClick: () => store.setTool('rect'),
+                  'aria-pressed': tool === 'rect',
+                  title: t('tool.rect'),
+                }, h(RectIcon, { size: 15 }), t('tool.rect')))),
             h('span', { className: classes.sep, 'aria-hidden': true }),
             h('div', { className: classes.group },
               h('span', { className: classes.groupLabel }, t('tool.color')),

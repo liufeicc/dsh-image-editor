@@ -69,11 +69,35 @@ window.__ModuleLoader__.load({
     function drawStroke(ctx, stroke) {
       const points = stroke.points;
       if (!Array.isArray(points) || points.length === 0) return;
-      const width = Math.max(MIN_WIDTH, Number(stroke.width) || 1);
+      const brushWidth = Math.max(MIN_WIDTH, Number(stroke.width) || 1);
+      /*
+       * 矩形工具：用起止两点确定一个**空心边框**矩形，线宽与颜色沿用当前画笔。
+       * 坐标先归一化（左上角 + 正宽高），从任意方向拖拽都得到同一块区域；
+       * 宽或高几乎为 0 时视为只点了一下，不画。
+       */
+      if (stroke.tool === 'rect') {
+        const start = points[0];
+        const end = points[points.length - 1];
+        if (start === undefined || end === undefined) return;
+        const left = Math.min(start.x, end.x);
+        const top = Math.min(start.y, end.y);
+        const rectWidth = Math.abs(end.x - start.x);
+        const rectHeight = Math.abs(end.y - start.y);
+        if (rectWidth < 0.5 || rectHeight < 0.5) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = stroke.color;
+        ctx.lineWidth = brushWidth;
+        ctx.lineJoin = 'miter';
+        ctx.lineCap = 'butt';
+        ctx.strokeRect(left, top, rectWidth, rectHeight);
+        ctx.restore();
+        return;
+      }
       ctx.save();
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = width;
+      ctx.lineWidth = brushWidth;
       if (stroke.tool === 'eraser') {
         /*
          * 橡皮：destination-out 会按「源 alpha」擦掉已有像素。
@@ -89,7 +113,7 @@ window.__ModuleLoader__.load({
       }
       if (points.length === 1) {
         ctx.beginPath();
-        ctx.arc(points[0].x, points[0].y, width / 2, 0, Math.PI * 2);
+        ctx.arc(points[0].x, points[0].y, brushWidth / 2, 0, Math.PI * 2);
         ctx.fill();
       } else {
         ctx.beginPath();
@@ -262,15 +286,68 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * 把 Blob 转成不带 `data:` 前缀的 base64 字符串。
+     *
+     * 给桌面壳主进程的剪贴板桥用（IPC 传输字符串最稳，不必操心结构化克隆）。
+     * 分块拼接，避免大图的 `String.fromCharCode(...bytes)` 把调用栈撑爆。
+     *
+     * @param {Blob} blob - 图片内容。
+     * @returns {Promise<string>} base64。
+     */
+    function blobToBase64(blob) {
+      return new Promise((resolve, reject) => {
+        if (blob === null || blob === undefined || typeof blob.arrayBuffer !== 'function') {
+          reject(new Error('图片数据不可用'));
+          return;
+        }
+        blob.arrayBuffer().then((buffer) => {
+          const bytes = new Uint8Array(buffer);
+          let binary = '';
+          const chunkSize = 0x8000;
+          for (let index = 0; index < bytes.length; index += chunkSize) {
+            binary += String.fromCharCode.apply(null, bytes.subarray(index, index + chunkSize));
+          }
+          resolve(btoa(binary));
+        }, reject);
+      });
+    }
+
+    /**
      * 把 PNG 写进系统剪贴板。
+     *
+     * 两条路：
+     *   1. **桌面壳优先**：`window.dshDesktopClipboard.writeImage(base64)`（dsh-desktop 的
+     *      preload 暴露）→ 主进程 `clipboard.writeImage`。Electron 里渲染进程的
+     *      `navigator.clipboard.write` 要求文档处于聚焦状态，DSH 桌面壳里会报
+     *      `Document is not focused`；主进程写入不受这个限制。
+     *   2. **浏览器兜底**：`navigator.clipboard.write` + `ClipboardItem`。
+     *
+     * `source` 可以是 Blob，也可以是 Promise<Blob>：浏览器路径必须**同步**调用
+     * `write`，绝不能先 await 导出结果（编码耗时可能让 Click 手势/文档焦点失效）；
+     * ClipboardItem 的值允许直接是 Promise<Blob>，所以把 Promise 原样交给它。
      *
      * 需要安全上下文（127.0.0.1 / HTTPS）与用户手势；浏览器不支持图片 ClipboardItem
      * 时抛 `unsupported`，由调用方给出「改用保存」的提示。
      *
-     * @param {Blob} blob - PNG 内容。
+     * @param {Blob|Promise<Blob>} source - PNG 内容（或它的 Promise）。
      * @returns {Promise<void>} 完成。
      */
-    async function copyBlobToClipboard(blob) {
+    async function copyBlobToClipboard(source) {
+      const bridge = typeof window !== 'undefined'
+        && window.dshDesktopClipboard !== undefined
+        && window.dshDesktopClipboard !== null
+        && typeof window.dshDesktopClipboard.writeImage === 'function'
+        ? window.dshDesktopClipboard
+        : null;
+      if (bridge !== null) {
+        const blob = await source;
+        const base64 = await blobToBase64(blob);
+        const result = await bridge.writeImage(base64);
+        if (result !== null && result !== undefined && result.ok === true) return;
+        throw new Error(typeof result?.reason === 'string' && result.reason !== ''
+          ? result.reason
+          : '桌面剪贴板写入失败');
+      }
       if (typeof navigator === 'undefined'
         || navigator.clipboard === undefined
         || typeof navigator.clipboard.write !== 'function'
@@ -279,7 +356,10 @@ window.__ModuleLoader__.load({
         error.code = 'unsupported';
         throw error;
       }
-      await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+      const pending = source !== null && typeof source === 'object' && typeof source.then === 'function'
+        ? source
+        : Promise.resolve(source);
+      await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': pending })]);
     }
 
     /**
