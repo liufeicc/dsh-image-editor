@@ -247,6 +247,33 @@ window.__ModuleLoader__.load({
       ]);
     }
 
+    /**
+     * 重置：逆时针回转箭头。
+     *
+     * 和「撤销」的向左回箭头区分开：重置是整圈回转，语义是「全部回到初始状态」，
+     * 不是「退一步」。
+     */
+    function ResetIcon({ size = 15 }) {
+      return svg(size, [
+        h('path', {
+          key: 'arc',
+          d: 'M3.6 12a8.4 8.4 0 1 0 8.4-8.4 9.1 9.1 0 0 0-6.3 2.56L3.6 8',
+          stroke: 'currentColor',
+          strokeWidth: 1.6,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+        h('path', {
+          key: 'head',
+          d: 'M3.6 3.6v4.4h4.4',
+          stroke: 'currentColor',
+          strokeWidth: 1.6,
+          strokeLinecap: 'round',
+          strokeLinejoin: 'round',
+        }),
+      ]);
+    }
+
     /** 状态提示：对勾。 */
     function CheckIcon({ size = 13 }) {
       return svg(size, [
@@ -295,6 +322,7 @@ window.__ModuleLoader__.load({
       UndoIcon,
       RedoIcon,
       TrashIcon,
+      ResetIcon,
       CheckIcon,
       AlertIcon,
       EmptyArt,

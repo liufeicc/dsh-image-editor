@@ -4,7 +4,7 @@
  * 这里只有 React 组件与浏览器交互：
  *   - 双层画布：底层画白色背景和图片，上层画笔迹（橡皮只擦上层）；
  *   - 工具栏：画笔/橡皮、颜色、粗细、撤销/重做/清空；
- *   - 顶栏：打开图片、粘贴、复制、保存；
+ *   - 顶栏：打开图片、粘贴、复制、保存、重置；
  *   - 输入路径：文件选择、Ctrl+V 粘贴、拖文件进画布。
  *
  * 纯逻辑在 client.model.js，插件级状态在 client.editor.js，图标/样式/文案
@@ -57,6 +57,7 @@ window.__ModuleLoader__.load({
         UndoIcon,
         RedoIcon,
         TrashIcon,
+        ResetIcon,
         CheckIcon,
         AlertIcon,
         EmptyArt,
@@ -478,6 +479,22 @@ window.__ModuleLoader__.load({
           store.setStatus('info', t('status.cleared'));
         }, [t]);
 
+        /**
+         * 重置画布：清掉底图与全部笔迹，并把工具 / 颜色 / 粗细恢复默认。
+         *
+         * 重置会连同撤销与重做历史一起清空，没法用 Ctrl+Z 退回来，所以画布上
+         * 有图片或笔迹时先弹确认框（和「打开新图片会清空标注」的确认策略一致）；
+         * 画布本来就空时不打扰用户，直接重置画笔设置即可。
+         */
+        const resetCanvas = useCallback(() => {
+          const current = store.getSnapshot();
+          const hasImage = current.doc.image !== null && current.doc.image !== undefined;
+          const hasContent = hasImage || current.doc.strokes.length > 0;
+          if (hasContent && !window.confirm(t('status.resetConfirm'))) return;
+          store.resetAll();
+          store.setStatus('success', t('status.reset'));
+        }, [t]);
+
         /* ===== 拖拽图片 ===== */
         const onDragOver = useCallback((event) => {
           if (event.dataTransfer?.types?.includes('Files') !== true) return;
@@ -524,7 +541,7 @@ window.__ModuleLoader__.load({
           /*
            * 浮窗模式（chromeless）：外壳已经有标题栏，这里只保留动作按钮，
            * 不再重复画一遍「图片编辑 / 画图或标注截图」。隐藏的是标题块，
-           * 顶栏本身仍保留，因为打开/粘贴/复制/保存这四个动作是面板的一部分。
+           * 顶栏本身仍保留，因为打开/粘贴/复制/保存/重置这些动作是面板的一部分。
            */
           chromeless
             ? null
@@ -560,6 +577,17 @@ window.__ModuleLoader__.load({
                 disabled: busy,
                 title: t('action.save'),
               }, h(SaveIcon, { size: 15 }), t('action.save')),
+              /*
+               * 重置放在动作区最后，并用分隔线和前面的文件/导出动作隔开：
+               * 它是会清空内容的操作，位置靠边、视觉上独立，减少误触。
+               */
+              h('span', { className: classes.sep, 'aria-hidden': true }),
+              h('button', {
+                type: 'button',
+                className: classes.button,
+                onClick: resetCanvas,
+                title: t('action.resetTitle'),
+              }, h(ResetIcon, { size: 15 }), t('action.reset')),
               h('input', {
                 ref: fileInputRef,
                 type: 'file',

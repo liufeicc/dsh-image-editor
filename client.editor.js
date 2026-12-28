@@ -26,6 +26,12 @@ window.__ModuleLoader__.load({
      * @returns {object} store：snapshot / subscribe / 各种修改动作。
      */
     function createEditorStore(model) {
+      /**
+       * 默认画笔粗细。model 里只有画布默认尺寸和默认颜色，画笔粗细的初始值
+       * 一直是 6，这里提成常量，初始状态与「重置」共用同一个值，避免两处漂移。
+       */
+      const DEFAULT_BRUSH_WIDTH = 6;
+
       /** 撤销与重做各存「笔迹数组」的快照；注意只复制数组，不复制 stroke 对象。 */
       const undoStack = [];
       const redoStack = [];
@@ -34,7 +40,7 @@ window.__ModuleLoader__.load({
         doc: model.createDocument(),
         tool: 'pen',
         color: model.DEFAULT_COLOR,
-        width: 6,
+        width: DEFAULT_BRUSH_WIDTH,
         canUndo: false,
         canRedo: false,
         status: { kind: 'idle', text: '' },
@@ -179,11 +185,27 @@ window.__ModuleLoader__.load({
         }));
       }
 
-      /** 回到空白画布（连同底图一起清掉）。 */
-      function resetDocument() {
+      /**
+       * 整体重置编辑器。
+       *
+       * 一次做三件事：
+       *   1. 文档换回默认空白画布（1280×800、无底图、无笔迹）；
+       *   2. 画笔设置恢复默认（工具 → 画笔，颜色 → 默认红，粗细 → 默认 6）；
+       *   3. 清空撤销 / 重做历史 —— 重置本身不可撤销，所以组件在画布有内容时
+       *      会先弹确认框（见 client.view.js 的 resetCanvas）。
+       *
+       * 工具 / 颜色 / 粗细和文档放在同一次 publish 里：订阅者只会收到一次新快照，
+       * 画布和工具栏同一帧更新，不会出现「底图清了但工具还是橡皮」的中间态。
+       */
+      function resetAll() {
         undoStack.length = 0;
         redoStack.length = 0;
-        publish(syncHistoryFlags({ doc: model.createDocument() }));
+        publish(syncHistoryFlags({
+          doc: model.createDocument(),
+          tool: 'pen',
+          color: model.DEFAULT_COLOR,
+          width: DEFAULT_BRUSH_WIDTH,
+        }));
       }
 
       return {
@@ -198,7 +220,7 @@ window.__ModuleLoader__.load({
         redo,
         clear,
         replaceImage,
-        resetDocument,
+        resetAll,
       };
     }
 
