@@ -87,7 +87,8 @@ window.__ModuleLoader__.load({
       /** 只改工具，不碰文档与历史。 */
       function setTool(tool) {
         if (tool === state.tool) return;
-        publish({ tool: tool === 'eraser' || tool === 'rect' ? tool : 'pen' });
+        // 白名单只放行真实存在的工具，未知值一律回落到画笔。
+        publish({ tool: tool === 'eraser' || tool === 'rect' || tool === 'line' ? tool : 'pen' });
       }
 
       /** 改画笔颜色；非法颜色忽略。 */

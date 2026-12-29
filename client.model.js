@@ -62,6 +62,7 @@ window.__ModuleLoader__.load({
      *
      * 画笔与橡皮共用同一条路径：线段 + 圆头圆角。单点（按下没移动）画实心圆点，
      * 否则整条折线一次 stroke —— 逐段 stroke 会在拐角留下明显的接缝。
+     * 矩形与直线是「两点定形」的工具：只看首尾两个点，不参与逐点增量绘制。
      *
      * @param {CanvasRenderingContext2D} ctx - 目标上下文（笔迹层）。
      * @param {{tool:string,color:string,width:number,points:Array<{x:number,y:number}>}} stroke - 一条笔迹。
@@ -91,6 +92,30 @@ window.__ModuleLoader__.load({
         ctx.lineJoin = 'miter';
         ctx.lineCap = 'butt';
         ctx.strokeRect(left, top, rectWidth, rectHeight);
+        ctx.restore();
+        return;
+      }
+      /*
+       * 直线工具：同样取起止两点，直接连一条线段，线宽与颜色沿用当前画笔。
+       * 两端用圆头，和画笔笔迹视觉一致；两点几乎重合（只是点了一下）时不画。
+       * 注意这里只判断「两点距离」，不能用矩形的「宽或高为 0」——
+       * 水平线和竖直线有一个方向差值为 0，但它们是合法的直线。
+       */
+      if (stroke.tool === 'line') {
+        const start = points[0];
+        const end = points[points.length - 1];
+        if (start === undefined || end === undefined) return;
+        if (Math.hypot(end.x - start.x, end.y - start.y) < 0.5) return;
+        ctx.save();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.strokeStyle = stroke.color;
+        ctx.lineWidth = brushWidth;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        ctx.moveTo(start.x, start.y);
+        ctx.lineTo(end.x, end.y);
+        ctx.stroke();
         ctx.restore();
         return;
       }

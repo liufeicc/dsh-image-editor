@@ -3,7 +3,7 @@
  *
  * 这里只有 React 组件与浏览器交互：
  *   - 双层画布：底层画白色背景和图片，上层画笔迹（橡皮只擦上层）；
- *   - 工具栏：画笔/橡皮、颜色、粗细、撤销/重做/清空；
+ *   - 工具栏：画笔/橡皮/矩形/直线、颜色、粗细、撤销/重做/清空；
  *   - 顶栏：打开图片、粘贴、复制、保存、重置；
  *   - 输入路径：文件选择、Ctrl+V 粘贴、拖文件进画布。
  *
@@ -54,6 +54,7 @@ window.__ModuleLoader__.load({
         BrushIcon,
         EraserIcon,
         RectIcon,
+        LineIcon,
         UndoIcon,
         RedoIcon,
         TrashIcon,
@@ -223,14 +224,15 @@ window.__ModuleLoader__.load({
             color,
             width,
             /*
-             * 矩形用「起点 + 当前终点」两个点；按下时两点相同，等移动时更新终点。
+             * 矩形和直线都用「起点 + 当前终点」两个点；按下时两点相同，等移动时更新终点。
              * 画笔/橡皮仍从单点开始（单击也能留下一个圆点）。
              */
-            points: tool === 'rect' ? [point, point] : [point],
+            points: tool === 'rect' || tool === 'line' ? [point, point] : [point],
           };
           liveStrokeRef.current = stroke;
           const ctx = canvas.getContext('2d');
-          if (tool !== 'rect') model.drawStroke(ctx, stroke);
+          // 矩形 / 直线要等拖拽出终点才成形，按下时不画预览。
+          if (tool !== 'rect' && tool !== 'line') model.drawStroke(ctx, stroke);
         }, [tool, color, width, pointOf]);
 
         /**
@@ -246,11 +248,11 @@ window.__ModuleLoader__.load({
           const canvas = drawCanvasRef.current;
           if (canvas === null) return;
           const point = pointOf(event);
-          if (stroke.tool === 'rect') {
+          if (stroke.tool === 'rect' || stroke.tool === 'line') {
             /*
-             * 矩形要实时预览：每次移动都把笔迹层整层重画 —— 已提交的笔迹 + 当前矩形。
-             * 矩形只有两个端点，整层重绘比增量路径简单，也不会留下上一帧的残影。
-             * 终点夹在画布范围内，拖出画布时矩形不会跑到图外。
+             * 矩形 / 直线要实时预览：每次移动都把笔迹层整层重画 —— 已提交的笔迹 + 当前图形。
+             * 它们只有两个端点，整层重绘比增量路径简单，也不会留下上一帧的残影。
+             * 终点夹在画布范围内，拖出画布时图形不会跑到画布外。
              */
             const current = store.getSnapshot().doc;
             stroke.points[1] = {
@@ -299,14 +301,18 @@ window.__ModuleLoader__.load({
             }
           }
           /*
-           * 矩形几乎没拖开（只是点了一下）：不入历史，并把预览清掉。
+           * 矩形 / 直线几乎没拖开（只是点了一下）：不入历史，并把预览清掉。
+           * 两者「没拖开」的判据不同：矩形要宽高都够，直线只要两点距离够
+           * （水平线 / 竖直线有一个方向差值为 0，仍是合法直线）。
            * 画笔/橡皮的单击是一个圆点，保留原来的提交行为。
            */
-          if (stroke.tool === 'rect') {
+          if (stroke.tool === 'rect' || stroke.tool === 'line') {
             const start = stroke.points[0];
             const end = stroke.points[1];
             const tiny = start === undefined || end === undefined
-              || Math.abs(end.x - start.x) < 0.5 || Math.abs(end.y - start.y) < 0.5;
+              || (stroke.tool === 'line'
+                ? Math.hypot(end.x - start.x, end.y - start.y) < 0.5
+                : Math.abs(end.x - start.x) < 0.5 || Math.abs(end.y - start.y) < 0.5);
             if (tiny) {
               if (canvas !== null) {
                 const current = store.getSnapshot().doc;
@@ -620,7 +626,14 @@ window.__ModuleLoader__.load({
                   onClick: () => store.setTool('rect'),
                   'aria-pressed': tool === 'rect',
                   title: t('tool.rect'),
-                }, h(RectIcon, { size: 15 }), t('tool.rect')))),
+                }, h(RectIcon, { size: 15 }), t('tool.rect')),
+                h('button', {
+                  type: 'button',
+                  className: cx(classes.segment, tool === 'line' ? classes.segmentSelected : ''),
+                  onClick: () => store.setTool('line'),
+                  'aria-pressed': tool === 'line',
+                  title: t('tool.line'),
+                }, h(LineIcon, { size: 15 }), t('tool.line')))),
             h('span', { className: classes.sep, 'aria-hidden': true }),
             h('div', { className: classes.group },
               h('span', { className: classes.groupLabel }, t('tool.color')),

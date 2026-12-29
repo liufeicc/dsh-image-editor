@@ -202,6 +202,21 @@ window.__ModuleLoader__.load({
       ]);
     }
 
+    /** 直线：左上到右下的斜线段，两端带实心端点，和画笔的涂鸦形状区分开。 */
+    function LineIcon({ size = 16 }) {
+      return svg(size, [
+        h('path', {
+          key: 'line',
+          d: 'M6.2 17.8 17.8 6.2',
+          stroke: 'currentColor',
+          strokeWidth: 1.6,
+          strokeLinecap: 'round',
+        }),
+        h('circle', { key: 'start', cx: 6.2, cy: 17.8, r: 1.7, fill: 'currentColor' }),
+        h('circle', { key: 'end', cx: 17.8, cy: 6.2, r: 1.7, fill: 'currentColor' }),
+      ]);
+    }
+
     /** 撤销：向左的回箭头。 */
     function UndoIcon({ size = 16 }) {
       return svg(size, [
@@ -319,6 +334,7 @@ window.__ModuleLoader__.load({
       BrushIcon,
       EraserIcon,
       RectIcon,
+      LineIcon,
       UndoIcon,
       RedoIcon,
       TrashIcon,
